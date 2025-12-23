@@ -6,11 +6,25 @@
   margin-bottom: 2rem;
 }
 
+.headerRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
 .title {
   font-size: 1.25rem;
   font-weight: 600;
   color: #1f2937;
-  margin: 0 0 1rem 0;
+  margin: 0;
+}
+
+.note {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  white-space: nowrap;
 }
 
 .tableWrapper {
@@ -61,6 +75,12 @@
 @media (max-width: 768px) {
   .container {
     padding: 1rem;
+  }
+
+  .headerRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
   }
 
   .title {

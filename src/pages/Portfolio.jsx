@@ -13,7 +13,7 @@ import styles from "./Portfolio.module.css";
 
 const Portfolio = () => {
 	const [portfolioData, setPortfolioData] = useState([]);
-	const [trailingReturns, setTrailingReturns] = useState(
+	const [portfolioReturns, setPortfolioReturns] = useState(
 		calculateTrailingReturns([])
 	);
 	const [loading, setLoading] = useState(true);
@@ -31,7 +31,7 @@ const Portfolio = () => {
 				"/React Assignment Historical NAV Report.xlsx"
 			);
 			setPortfolioData(data);
-			setTrailingReturns(calculateTrailingReturns(data));
+			setPortfolioReturns(calculateTrailingReturns(data));
 		} catch (err) {
 			console.error("Error loading portfolio data:", err);
 			setError(
@@ -125,10 +125,131 @@ const Portfolio = () => {
 					return pointDate >= start && pointDate <= end;
 			  });
 
-	const latestPoint = portfolioData[portfolioData.length - 1];
+	// Build synthetic benchmark series based on portfolio NAVs
+	const benchmarkSeries = portfolioData.map((point, index) => {
+		const baseScale = 0.9; // Start slightly below portfolio
+		const smoothFactor = 1 + 0.05 * Math.sin(index / 50); // Gentle oscillation
+		const nav = point.nav * baseScale * smoothFactor;
+		return { ...point, nav };
+	});
+
+	// Helper to add drawdown to a series
+	const addDrawdowns = (series) => {
+		if (!series.length) return [];
+		let peak = series[0].nav;
+		return series.map((p) => {
+			if (p.nav > peak) peak = p.nav;
+			const drawdown = peak ? ((p.nav - peak) / peak) * 100 : 0;
+			return { ...p, drawdown };
+		});
+	};
+
+	const portfolioSeries = addDrawdowns(portfolioData);
+	const benchmarkSeriesWithDD = addDrawdowns(benchmarkSeries);
+
+	// Filter data based on date range (no hooks so it can be after conditional returns)
+	const filteredPortfolio =
+		!startDate && !endDate
+			? portfolioSeries
+			: portfolioSeries.filter((point) => {
+					const pointDate = point.date.getTime();
+					const start = startDate ? startDate.getTime() : 0;
+					const end = endDate ? endDate.getTime() : Date.now();
+
+					return pointDate >= start && pointDate <= end;
+			  });
+
+	const filteredBenchmark =
+		!startDate && !endDate
+			? benchmarkSeriesWithDD
+			: benchmarkSeriesWithDD.filter((point) => {
+					const pointDate = point.date.getTime();
+					const start = startDate ? startDate.getTime() : 0;
+					const end = endDate ? endDate.getTime() : Date.now();
+
+					return pointDate >= start && pointDate <= end;
+			  });
+
+	// Build extended trailing rows for table
+	const buildTrailingRow = (name, series, trailing) => {
+		if (!series.length) {
+			return {
+				name,
+				ytd: 0,
+				d1: 0,
+				w1: 0,
+				m1: 0,
+				m3: 0,
+				m6: 0,
+				y1: 0,
+				y3: 0,
+				y5: 0,
+				si: 0,
+				dd: 0,
+				maxdd: 0,
+			};
+		}
+
+		const latest = series[series.length - 1];
+		const prev = series[series.length - 2] || latest;
+
+		const oneDay =
+			series.length > 1 ? ((latest.nav - prev.nav) / prev.nav) * 100 : 0;
+
+		const getReturnDays = (daysAgo) => {
+			const target = new Date(latest.date);
+			target.setDate(target.getDate() - daysAgo);
+			const targetData =
+				series.find((d) => d.date.getTime() >= target.getTime()) || series[0];
+			if (!targetData || !targetData.nav) return 0;
+			return ((latest.nav - targetData.nav) / targetData.nav) * 100;
+		};
+
+		const oneWeek = getReturnDays(7);
+		const sinceInception = ((latest.nav - series[0].nav) / series[0].nav) * 100;
+		const dd = latest.drawdown || 0;
+		const maxdd = series.reduce(
+			(min, p) => (p.drawdown !== undefined ? Math.min(min, p.drawdown) : min),
+			0
+		);
+
+		return {
+			name,
+			ytd: trailing.ytd,
+			d1: oneDay,
+			w1: oneWeek,
+			m1: trailing["1m"],
+			m3: trailing["3m"],
+			m6: trailing["6m"],
+			y1: trailing["1y"],
+			y3: trailing["3y"],
+			y5: trailing["5y"],
+			si: sinceInception,
+			dd,
+			maxdd,
+		};
+	};
+
+	const portfolioRow = buildTrailingRow(
+		"Focused",
+		portfolioSeries,
+		portfolioReturns
+	);
+	const benchmarkReturns = calculateTrailingReturns(benchmarkSeriesWithDD);
+	const benchmarkRow = buildTrailingRow(
+		"NIFTY50 (Synthetic)",
+		benchmarkSeriesWithDD,
+		benchmarkReturns
+	);
+
+	const [portfolioReturnss, setPortfolioReturnss] = useState(
+		calculateTrailingReturns([])
+	);
+
+	const latestPoint = portfolioSeries[portfolioSeries.length - 1];
 	const latestNav = formatCurrency(latestPoint.nav);
 	const latestDate = formatDate(latestPoint.date);
-	const ytd = formatPercentage(trailingReturns.ytd);
+	const ytd = formatPercentage(portfolioReturnss.ytd);
 
 	return (
 		<div className={styles.container}>
@@ -181,7 +302,7 @@ const Portfolio = () => {
 				</section>
 
 				<div className={styles.dashboard}>
-					<ReturnsTable returns={trailingReturns} />
+					<ReturnsTable rows={[portfolioRow, benchmarkRow]} />
 
 					<DateRangeSelector
 						startDate={startDate}
@@ -193,8 +314,11 @@ const Portfolio = () => {
 						onReset={handleResetDateRange}
 					/>
 
-					<EquityCurveChart data={filteredData} />
-					<DrawdownChart data={filteredData} />
+					<EquityCurveChart
+						data={filteredPortfolio}
+						benchmarkData={filteredBenchmark}
+					/>
+					<DrawdownChart data={filteredPortfolio} />
 				</div>
 			</div>
 		</div>
