@@ -8,6 +8,7 @@ import {
 import ReturnsTable from "../components/ReturnsTable";
 import EquityCurveChart from "../components/EquityCurveChart";
 import DrawdownChart from "../components/DrawdownChart";
+import DateRangeSelector from "../components/DateRangeSelector";
 import styles from "./Portfolio.module.css";
 
 const Portfolio = () => {
@@ -17,6 +18,8 @@ const Portfolio = () => {
 	);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
+	const [startDate, setStartDate] = useState(null);
+	const [endDate, setEndDate] = useState(null);
 
 	const loadPortfolioData = useCallback(async () => {
 		try {
@@ -82,6 +85,46 @@ const Portfolio = () => {
 		);
 	}
 
+	// Get min and max dates from portfolio data
+	const minDate = portfolioData.length > 0 ? portfolioData[0].date : null;
+	const maxDate =
+		portfolioData.length > 0
+			? portfolioData[portfolioData.length - 1].date
+			: null;
+
+	const handleStartDateChange = (date) => {
+		setStartDate(date);
+		// If start date is after end date, clear end date
+		if (date && endDate && date > endDate) {
+			setEndDate(null);
+		}
+	};
+
+	const handleEndDateChange = (date) => {
+		setEndDate(date);
+		// If end date is before start date, clear start date
+		if (date && startDate && date < startDate) {
+			setStartDate(null);
+		}
+	};
+
+	const handleResetDateRange = () => {
+		setStartDate(null);
+		setEndDate(null);
+	};
+
+	// Filter data based on date range (no hooks so it can be after conditional returns)
+	const filteredData =
+		!startDate && !endDate
+			? portfolioData
+			: portfolioData.filter((point) => {
+					const pointDate = point.date.getTime();
+					const start = startDate ? startDate.getTime() : 0;
+					const end = endDate ? endDate.getTime() : Date.now();
+
+					return pointDate >= start && pointDate <= end;
+			  });
+
 	const latestPoint = portfolioData[portfolioData.length - 1];
 	const latestNav = formatCurrency(latestPoint.nav);
 	const latestDate = formatDate(latestPoint.date);
@@ -139,8 +182,19 @@ const Portfolio = () => {
 
 				<div className={styles.dashboard}>
 					<ReturnsTable returns={trailingReturns} />
-					<EquityCurveChart data={portfolioData} />
-					<DrawdownChart data={portfolioData} />
+
+					<DateRangeSelector
+						startDate={startDate}
+						endDate={endDate}
+						minDate={minDate}
+						maxDate={maxDate}
+						onStartDateChange={handleStartDateChange}
+						onEndDateChange={handleEndDateChange}
+						onReset={handleResetDateRange}
+					/>
+
+					<EquityCurveChart data={filteredData} />
+					<DrawdownChart data={filteredData} />
 				</div>
 			</div>
 		</div>
